@@ -153,6 +153,13 @@ class IconGenerator(DmgMounter):
             "description": "The path on disk to the 'uninstall' composited icon "
             "variation, if requested."
         },
+        "find_assets_in_parent_repos": {
+            "required": False,
+            "description": "If True, search the whole recipe repo hierarchy (the "
+            "repos of parent recipes, nearest first) for the source icon, in "
+            "addition to the default search locations.",
+            "default": False,
+        },
     }
     description = __doc__
 
@@ -164,6 +171,8 @@ class IconGenerator(DmgMounter):
         3. Same directory as the recipe
         4. Same repo (recipe search directory) as the recipe
         5. Parent recipe's repo (recipe search directory) if recipe is an override
+        6. If find_assets_in_parent_repos is true, the whole recipe repo hierarchy,
+           nearest repo first
         Relative paths also work."""
         recipe_dir = self.env.get("RECIPE_DIR")
         recipe_dir_path = Path(os.path.expanduser(recipe_dir))
@@ -240,6 +249,46 @@ class IconGenerator(DmgMounter):
                     if matched_filepath:
                         self.output(f"File found at: {matched_filepath}")
                         return matched_filepath
+
+        # sixth, if requested, search the whole recipe repo hierarchy
+        flag = self.env.get("find_assets_in_parent_repos")
+        if str(flag).strip().lower() in ("true", "1", "yes"):
+            self.output(
+                f"Looking for {filename} in parent repos "
+                "(find_assets_in_parent_repos)",
+                verbose_level=3,
+            )
+            for repo_path in self._get_repo_search_order(recipe_dir_path):
+                self.output(f"Looking for {filename} in {repo_path}", verbose_level=3)
+                matches = sorted(repo_path.rglob(filename))
+                if matches:
+                    matched_filepath = str(matches[0])
+                    self.output(f"File found at: {matched_filepath}")
+                    return matched_filepath
+
+    def _get_repo_search_order(self, recipe_dir_path):
+        """Return recipe search dirs (repos) ordered nearest first: the repo
+        containing the recipe, then the repo of each parent recipe in chain order
+        (child to grandparent). Deeper repos win ties. Remaining search dirs follow."""
+        search_dirs = [
+            Path(os.path.expanduser(d))
+            for d in (self.env.get("RECIPE_SEARCH_DIRS") or [])
+        ]
+        anchors = [recipe_dir_path] + [
+            Path(os.path.expanduser(os.path.dirname(p)))
+            for p in (self.env.get("PARENT_RECIPES") or [])
+        ]
+        ordered = []
+        for anchor in anchors:
+            containing = [d for d in search_dirs if d == anchor or d in anchor.parents]
+            # deepest (nearest) repo first
+            for d in sorted(containing, key=lambda p: len(p.parts), reverse=True):
+                if d not in ordered:
+                    ordered.append(d)
+        for d in search_dirs:
+            if d not in ordered:
+                ordered.append(d)
+        return ordered
 
     def is_base64(self, s: str) -> bool:
         """Returns boolean whether the passed string is a base64-endcoded value.
