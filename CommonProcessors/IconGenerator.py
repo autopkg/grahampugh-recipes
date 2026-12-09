@@ -269,7 +269,8 @@ class IconGenerator(DmgMounter):
     def _get_repo_search_order(self, recipe_dir_path):
         """Return recipe search dirs (repos) ordered nearest first: the repo
         containing the recipe, then the repo of each parent recipe in chain order
-        (child to grandparent). Deeper repos win ties. Remaining search dirs follow."""
+        (child to grandparent). Deeper repos win ties. Repos that do not contain the
+        recipe or one of its parents are never searched."""
         search_dirs = [
             Path(os.path.expanduser(d))
             for d in (self.env.get("RECIPE_SEARCH_DIRS") or [])
@@ -285,9 +286,6 @@ class IconGenerator(DmgMounter):
             for d in sorted(containing, key=lambda p: len(p.parts), reverse=True):
                 if d not in ordered:
                     ordered.append(d)
-        for d in search_dirs:
-            if d not in ordered:
-                ordered.append(d)
         return ordered
 
     def is_base64(self, s: str) -> bool:
