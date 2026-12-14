@@ -93,6 +93,7 @@ VALUE_FLAGS = {
     "sort": "--sort",
     "output": "-o",
     "field": "--field",
+    "select": "--select",
     "out_file": "--out-file",
     "from_file": "--from-file",
     "body_file": "--body-file",
@@ -311,6 +312,16 @@ class JamfCLIRunner(Processor):
         "field": {
             "required": False,
             "description": "Extract a single named field from the response. Maps to --field <name>.",
+        },
+        "select": {
+            "required": False,
+            "description": (
+                "Project output to these dot-path fields only, e.g., "
+                "--select id,general.name,udid; shows a named field without --wide; "
+                "table/csv/plain take the column union across rows, and render nothing when no field matches; "
+                "on a list command a path outside the summary columns is read from the full record, "
+                'and an array of scalars is joined with "; " (ignored when --field is set). Maps to --select <fields>'
+            ),
         },
         "out_file": {
             "required": False,
