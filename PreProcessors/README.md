@@ -20,8 +20,7 @@ An AutoPkg pre-processor which reads the output from the `LastRecipeRunResult` p
 - **cache_dir:**
 
   - **required:** False
-  - **description:** Path to the cache dir.
-  - **default:** `~/Library/AutoPkg/Cache`
+  - **description:** Path to the cache dir. Defaults to AutoPkg's `CACHE_DIR`, where LastRecipeRunResult writes by default.
 
 - **info_file:**
 

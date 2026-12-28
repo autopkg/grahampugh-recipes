@@ -34,9 +34,11 @@ class LastRecipeRunChecker(Processor):
             "required": True,
         },
         "cache_dir": {
-            "description": "Path to the cache dir.",
+            "description": (
+                "Path to the cache dir. Defaults to AutoPkg's CACHE_DIR, where "
+                "LastRecipeRunResult writes by default."
+            ),
             "required": False,
-            "default": "~/Library/AutoPkg/Cache",
         },
         "info_file": {
             "description": ("Name of input file."),
@@ -90,7 +92,11 @@ class LastRecipeRunChecker(Processor):
 
     def main(self):
         identifier = self.env.get("recipeoverride_identifier")
-        cache_dir = os.path.expanduser(self.env.get("cache_dir"))
+        cache_dir = os.path.expanduser(
+            self.env.get("cache_dir")
+            or self.env.get("CACHE_DIR")
+            or "~/Library/AutoPkg/Cache"
+        )
         info_file = self.env.get("info_file")
 
         # make sure all the values were obtained from the file
