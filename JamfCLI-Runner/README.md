@@ -44,7 +44,7 @@ jamf-cli --no-color --no-input <type> <endpoint> [<action>] [<identifier>] [flag
 | `confirm_destructive` | `--confirm-destructive` | Required for bulk-delete operations. |
 | `dry_run` | `--dry-run` | Preview changes without applying them. |
 | `all` | `--all` | Fetch all paginated results (valid on `list` and `history` actions). |
-| `verbose` | `--verbose` | Show HTTP debug info on stderr. Recommended when using `object_updated`. |
+| `verbose` | `--verbose` | Show HTTP debug info on stderr. |
 | `output` | `-o` | Output format: `table`, `json`, `csv`, `yaml`, or `plain`. |
 | `filter` | `--filter` | Filter query, e.g. `osVersion>=15`. Only supported on `computers-inventories`. |
 | `sort` | `--sort` | Sort criteria, e.g. `name:asc`. |
@@ -279,7 +279,7 @@ The template file `JamfPro-Package.json` can then reference any of these:
 
 ### 7. `object_updated` and `StopProcessingIf`
 
-`apply` without `confirm: "true"` will not replace an object that already exists. jamf-cli exits with code 1 in that case, but the HTTP response is 200 — the object was found, just not modified. The processor treats this as a soft success rather than an error, and sets `object_updated` to `False`.
+`apply` without `confirm: "true"` will not replace an object that already exists. jamf-cli exits with code 1 in that case and reports that the object already exists. The processor treats this as a soft success rather than an error, and sets `object_updated` to `False`. The same applies to `packages upload`. Any other failure stops the recipe with an error.
 
 This is useful in package-deployment recipes: if the package record already exists at the correct version there is no need to re-upload the binary or update the policy.
 
@@ -295,7 +295,6 @@ Process:
       action: apply
       profile: "%PROFILE%"
       confirm: "%REPLACE_PKG%"
-      verbose: "true"       # required for HTTP status detection
       from_file: JamfPro-Package.json
 
   # Stop here if nothing changed — no need to re-upload the pkg or update the policy
@@ -310,10 +309,11 @@ Process:
       endpoint: packages
       action: upload
       profile: "%PROFILE%"
+      confirm: "true"       # the package record now exists, so this is required
       file: "%pkg_path%"
 ```
 
-> **Note:** `verbose: "true"` must be set on the processor call that may exit with code 1. The HTTP status detection relies on jamf-cli's `--verbose` stderr output. Without it, any non-zero exit is treated as an error.
+> **Note:** when `packages upload` follows `packages apply`, set `confirm: "true"` on the upload. The `apply` step has just created the package record, so without it jamf-cli reports that the package already exists and does not upload the file.
 
 ---
 
