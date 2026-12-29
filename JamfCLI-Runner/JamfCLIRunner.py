@@ -54,9 +54,10 @@ from pathlib import Path
 # Matches ANSI/VT100 escape sequences (colours, cursor movement, etc.)
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b[@-_]")
 
-# Matches HTTP response status lines in jamf-cli --verbose stderr output,
-# e.g. "<-- 200 200 OK" or "<-- 409 409 Conflict"
-_HTTP_RESPONSE_RE = re.compile(r"<--\s+(\d{3})")
+# Matches the message jamf-cli gives when it declines to replace an existing object
+# because --yes was not supplied, e.g.
+# 'category "Utility" already exists (id: 12); use --yes to replace when --no-input is set'
+_ALREADY_EXISTS_RE = re.compile(r"already exists \(id:? [^)]*\); use --yes to replace")
 
 from autopkglib import Processor, ProcessorError  # pylint: disable=import-error
 
@@ -418,9 +419,8 @@ class JamfCLIRunner(Processor):
         "object_updated": {
             "description": (
                 "True if the object was created or updated (exit code 0). "
-                "False if jamf-cli exited with code 1 but all observed HTTP responses "
-                "were 2xx, which indicates the object already existed and was intentionally "
-                "not replaced (e.g. 'apply' without '--yes'). "
+                "False if jamf-cli reported that the object already exists and did not "
+                "replace it (e.g. 'apply' without '--yes'). "
                 "Use with StopProcessingIf to halt subsequent processors when no change "
                 "was made: predicate 'object_updated == False'."
             ),
@@ -885,20 +885,21 @@ class JamfCLIRunner(Processor):
         # exit code represents a real failure or a deliberate no-op.
         #
         # jamf-cli exits 1 when an object already exists and --yes was not
-        # supplied (e.g. `apply` without `--confirm`).  In that case all HTTP
-        # activity visible in --verbose stderr is successful (2xx), so we treat
-        # the run as a soft success: object_updated = False, no exception raised.
+        # supplied (e.g. `apply` or `packages upload` without `--confirm`). It says
+        # so in its error message, before anything is written, so we treat the run
+        # as a soft success: object_updated = False, no exception raised.
         #
-        # Any other non-zero exit (4xx/5xx responses, no HTTP activity, etc.)
-        # is still surfaced as a ProcessorError.
+        # HTTP status codes are not used for this, as a command can fail after
+        # receiving only 2xx responses (e.g. a package hash mismatch).
+        #
+        # Any other non-zero exit is surfaced as a ProcessorError.
         object_updated = True
         if exit_code != 0:
-            http_codes = [int(c) for c in _HTTP_RESPONSE_RE.findall(stderr_str)]
-            if http_codes and all(200 <= c < 300 for c in http_codes):
+            if _ALREADY_EXISTS_RE.search(f"{stdout_str}\n{stderr_str}"):
                 object_updated = False
                 self.output(
-                    f"jamf-cli exited with code {exit_code} but all HTTP responses "
-                    f"were successful {http_codes} — object already exists, no change made."
+                    f"jamf-cli exited with code {exit_code} because the object already "
+                    "exists - no change made."
                 )
             else:
                 raise ProcessorError(
